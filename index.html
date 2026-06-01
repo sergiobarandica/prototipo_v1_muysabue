@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Muysabue V1 — Prototipo Interactivo</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:#0a0a0a;min-height:100vh}
+  ::-webkit-scrollbar{width:4px;background:#111}
+  ::-webkit-scrollbar-thumb{background:#1a4d2e;border-radius:2px}
+  textarea,input{font-family:inherit!important}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useRef } = React;
+
+// ── PALETA MUYSABUE ──────────────────────────────────────────────────────────
+const C = {
+  dark: "#0d1a10",
+  forest: "#112219",
+  mid: "#1a4d2e",
+  accent: "#6ec992",
+  light: "#e1f5ee",
+  gold: "#f5c423",
+  blue: "#185fa5",
+  lightBlue: "#e6f1fb",
+  purple: "#534ab7",
+  lightPurple: "#eeedfe",
+  amber: "#854f0b",
+  lightAmber: "#faeeda",
+  text: "#1a1a1a",
+  muted: "#666",
+  white: "#fff",
+};
+
+// ── GLIFO MUISCA SVG ─────────────────────────────────────────────────────────
+const GlifoMusica = ({ size = 60, color = C.accent, animated = false }) => (
+  <svg width={size} height={size} viewBox="0 0 60 60" style={animated ? {animation:"spin 8s linear infinite"} : {}}>
+    <style>{`@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}`}</style>
+    <circle cx="30" cy="30" r="28" fill="none" stroke={color} strokeWidth="1.2"/>
+    <circle cx="30" cy="30" r="19" fill="none" stroke={color} strokeWidth=".7" strokeDasharray="3,3"/>
+    <circle cx="30" cy="30" r="11" fill="none" stroke={color} strokeWidth="1"/>
+    <circle cx="30" cy="30" r="4" fill={color} opacity=".7"/>
+    <line x1="30" y1="2" x2="30" y2="19" stroke={color} strokeWidth="1.4" strokeLinecap="round"/>
+    <line x1="30" y1="41" x2="30" y2="58" stroke={color} strokeWidth="1.4" strokeLinecap="round"/>
+    <line x1="2" y1="30" x2="19" y2="30" stroke={color} strokeWidth="1.4" strokeLinecap="round"/>
+    <line x1="41" y1="30" x2="58" y2="30" stroke={color} strokeWidth="1.4" strokeLinecap="round"/>
+    <line x1="10" y1="10" x2="21" y2="21" stroke={color} strokeWidth=".8"/>
+    <line x1="39" y1="39" x2="50" y2="50" stroke={color} strokeWidth=".8"/>
+    <line x1="50" y1="10" x2="39" y2="21" stroke={color} strokeWidth=".8"/>
+    <line x1="21" y1="39" x2="10" y2="50" stroke={color} strokeWidth=".8"/>
+    <polygon points="30,16 36,23 30,30 24,23" fill="none" stroke={color} strokeWidth=".7"/>
+    {[0,60,120,180,240,300].map((a,i)=>(
+      <circle key={i} cx={30+27*Math.cos(a*Math.PI/180)} cy={30+27*Math.sin(a*Math.PI/180)} r="2.5" fill={color} opacity=".6"/>
+    ))}
+  </svg>
+);
+
+// ── BUÉ AVATAR ───────────────────────────────────────────────────────────────
+const BueAvatar = ({ size = 44, glow = false }) => (
+  <div style={{
+    width: size, height: size, borderRadius: "50%",
+    background: `radial-gradient(circle at 35% 35%, #2a7a4a, ${C.forest})`,
+    border: `2px solid ${C.accent}`,
+    display: "flex", alignItems: "center", justifyContent: "center",
+    boxShadow: glow ? `0 0 16px ${C.accent}88` : "none",
+    flexShrink: 0
+  }}>
+    <GlifoMusica size={size * 0.55} color={C.accent} />
+  </div>
+);
+
+// ── BUBBLE CHAT ──────────────────────────────────────────────────────────────
+const BueBubble = ({ text, children }) => (
+  <div style={{ display: "flex", gap: 10, alignItems: "flex-start", marginBottom: 16 }}>
+    <BueAvatar size={40} glow />
+    <div style={{
+      background: C.mid, borderRadius: "0 12px 12px 12px",
+      padding: "10px 14px", maxWidth: "75%",
+      boxShadow: `0 2px 8px ${C.forest}`
+    }}>
+      <div style={{ fontSize: 10, fontWeight: 600, color: C.accent, marginBottom: 4, letterSpacing: ".05em", textTransform: "uppercase" }}>Bué</div>
+      <div style={{ fontSize: 13, color: "#ddf5e8", lineHeight: 1.55 }}>{text}</div>
+      {children}
+    </div>
+  </div>
+);
+
+// ── SEMILLA ──────────────────────────────────────────────────────────────────
+const Semilla = ({ n = 1 }) => (
+  <span style={{
+    display: "inline-flex", alignItems: "center", gap: 4,
+    background: `${C.gold}22`, border: `1px solid ${C.gold}55`,
+    borderRadius: 20, padding: "3px 10px", fontSize: 12, color: C.gold, fontWeight: 600
+  }}>
+    <span>✦</span> {n} semillas
+  </span>
+);
+
+// ── BARRA SUPERIOR ───────────────────────────────────────────────────────────
+const TopBar = ({ student = "Marco", grade = "4°", seeds = 12, screen }) => (
+  <div style={{
+    background: C.forest, borderBottom: `1px solid ${C.mid}`,
+    padding: "8px 16px", display: "flex", alignItems: "center", justifyContent: "space-between"
+  }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <GlifoMusica size={22} color={C.accent} />
+      <span style={{ fontSize: 11, fontWeight: 700, color: C.accent, letterSpacing: ".08em" }}>MUYSABUE</span>
+    </div>
+    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+      <span style={{ fontSize: 11, color: "rgba(255,255,255,.6)" }}>{student} · grado {grade}</span>
+      <Semilla n={seeds} />
+    </div>
+  </div>
+);
+
+// ── BOTÓN PRIMARIO ────────────────────────────────────────────────────────────
+const Btn = ({ children, onClick, variant = "primary", disabled = false, fullWidth = false }) => {
+  const styles = {
+    primary: { background: C.accent, color: C.forest, border: "none" },
+    secondary: { background: "transparent", color: C.accent, border: `1.5px solid ${C.accent}` },
+    dark: { background: C.mid, color: C.accent, border: `1px solid ${C.accent}44` },
+    amber: { background: C.amber, color: C.lightAmber, border: "none" },
+    disabled: { background: "#333", color: "#666", border: "none", cursor: "not-allowed" },
+  };
+  const s = disabled ? styles.disabled : styles[variant];
+  return (
+    <button onClick={disabled ? undefined : onClick} style={{
+      ...s, borderRadius: 8, padding: "10px 18px",
+      fontSize: 13, fontWeight: 600, cursor: disabled ? "not-allowed" : "pointer",
+      width: fullWidth ? "100%" : "auto",
+      transition: "all .15s", opacity: disabled ? .5 : 1,
+      fontFamily: "inherit"
+    }}>
+      {children}
+    </button>
+  );
+};
+
+// ── CC RADAR ─────────────────────────────────────────────────────────────────
+const CcRadar = ({ cog = 0.7, emo = 0.5, com = 0.8, int = 0.45 }) => {
+  const center = 55, r = 40;
+  const pts = [cog, com, int, emo];
+  const labels = ["Cognitiva", "Comunicativa", "Integradora", "Emocional"];
+  const angles = [-90, 0, 90, 180];
+  const toXY = (angle, radius) => ({
+    x: center + radius * Math.cos(angle * Math.PI / 180),
+    y: center + radius * Math.sin(angle * Math.PI / 180)
+  });
+  const dataPoints = pts.map((v, i) => toXY(angles[i], v * r));
+  const poly = dataPoints.map(p => `${p.x},${p.y}`).join(" ");
+  return (
+    <svg width="110" height="110" style={{ display: "block" }}>
+      {[0.25, 0.5, 0.75, 1].map(frac => (
+        <polygon key={frac} points={angles.map(a => { const p = toXY(a, frac * r); return `${p.x},${p.y}`; }).join(" ")}
+          fill="none" stroke={C.mid} strokeWidth=".5" />
+      ))}
+      {angles.map((a, i) => {
+        const p = toXY(a, r); return (
+          <line key={i} x1={center} y1={center} x2={p.x} y2={p.y} stroke={C.mid} strokeWidth=".5" />
+        );
+      })}
+      <polygon points={poly} fill={`${C.accent}30`} stroke={C.accent} strokeWidth="1.5" />
+      {dataPoints.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r="3" fill={C.accent} />)}
+      {angles.map((a, i) => {
+        const lp = toXY(a, r + 12);
+        return <text key={i} x={lp.x} y={lp.y} textAnchor="middle" dominantBaseline="middle"
+          fontSize="7" fill={C.muted}>{labels[i]}</text>;
+      })}
+    </svg>
+  );
+};
+
+// ════════════════════════════════════════════════════════════════════════════
+// PANTALLAS
+// ════════════════════════════════════════════════════════════════════════════
+
+// P1: Bienvenida
+const P1Bienvenida = ({ onNavigate }) => {
+  const [name, setName] = useState("");
+  const [grade, setGrade] = useState("");
+  const [mode, setMode] = useState(null);
+  const [animIn, setAnimIn] = useState(false);
+
+  useEffect(() => { setTimeout(() => setAnimIn(true), 100); }, []);
+
+  const canContinue = mode === "docente" || (name.trim() && grade.trim());
+
+  return (
+    <div style={{
+      minHeight: "100%", background: C.dark,
+      display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+      padding: 24, gap: 0,
+      backgroundImage: `radial-gradient(ellipse at 30% 20%, ${C.mid}44 0%, transparent 60%), radial-gradient(ellipse at 70% 80%, ${C.forest}88 0%, transparent 50%)`
+    }}>
+      {/* Glifo animado */}
+      <div style={{
+        opacity: animIn ? 1 : 0, transform: animIn ? "scale(1)" : "scale(.6)",
+        transition: "all .8s cubic-bezier(.34,1.56,.64,1)", marginBottom: 20
+      }}>
+        <GlifoMusica size={88} color={C.accent} animated />
+      </div>
+
+      {/* Logotipo */}
+      <div style={{
+        textAlign: "center", marginBottom: 28,
+        opacity: animIn ? 1 : 0, transform: animIn ? "translateY(0)" : "translateY(20px)",
+        transition: "all .6s ease .3s"
+      }}>
+        <div style={{
+          fontSize: 32, fontWeight: 800, color: C.accent, letterSpacing: ".12em",
+          fontFamily: "'Georgia', serif", marginBottom: 4
+        }}>MUYSABUE</div>
+        <div style={{ fontSize: 12, color: "rgba(255,255,255,.45)", letterSpacing: ".06em" }}>
+          el pueblo que florece
+        </div>
+      </div>
+
+      {/* Selector de rol */}
+      <div style={{
+        display: "flex", gap: 10, marginBottom: 20,
+        opacity: animIn ? 1 : 0, transition: "opacity .5s ease .5s"
+      }}>
+        {[{ id: "estudiante", label: "Soy estudiante" }, { id: "docente", label: "Soy docente" }].map(r => (
+          <button key={r.id} onClick={() => setMode(r.id)} style={{
+            padding: "10px 20px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer",
+            background: mode === r.id ? C.accent : "transparent",
+            color: mode === r.id ? C.forest : C.accent,
+            border: `1.5px solid ${C.accent}`,
+            transition: "all .2s", fontFamily: "inherit"
+          }}>{r.label}</button>
+        ))}
+      </div>
+
+      {/* Formulario */}
+      {mode === "estudiante" && (
+        <div style={{
+          background: `${C.forest}cc`, border: `1px solid ${C.mid}`,
+          borderRadius: 12, padding: "16px 20px", width: "100%", maxWidth: 300,
+          display: "flex", flexDirection: "column", gap: 10,
+          animation: "fadeIn .3s ease"
+        }}>
+          <style>{`@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}`}</style>
+          <div style={{ fontSize: 11, fontWeight: 600, color: C.accent, marginBottom: 2 }}>
+            ¡Prepárate para la aventura!
+          </div>
+          {[
+            { val: name, set: setName, ph: "Escribe tu nombre" },
+            { val: grade, set: setGrade, ph: "Tu grado (ej: 4°)" }
+          ].map((f, i) => (
+            <input key={i} value={f.val} onChange={e => f.set(e.target.value)} placeholder={f.ph}
+              style={{
+                background: "rgba(255,255,255,.07)", border: `1px solid ${C.accent}33`,
+                borderRadius: 6, padding: "9px 12px", fontSize: 13, color: "#fff",
+                outline: "none", fontFamily: "inherit",
+                transition: "border-color .2s"
+              }} />
+          ))}
+        </div>
+      )}
+
+      {mode === "docente" && (
+        <div style={{
+          background: `${C.forest}cc`, border: `1px solid ${C.blue}`,
+          borderRadius: 12, padding: "14px 18px", width: "100%", maxWidth: 300,
+          fontSize: 13, color: "rgba(255,255,255,.7)", textAlign: "center",
+          animation: "fadeIn .3s ease"
+        }}>
+          Acceso al panel de clase y reportes
+        </div>
+      )}
+
+      {/* Botón continuar */}
+      <div style={{ marginTop: 20, opacity: animIn ? 1 : 0, transition: "opacity .5s ease .7s" }}>
+        <Btn disabled={!canContinue}
+          onClick={() => onNavigate(mode === "docente" ? "p6" : "p2", { name: name || "Estudiante", grade: grade || "4°" })}>
+          {canContinue ? "Comenzar →" : "Completa los datos para continuar"}
+        </Btn>
+      </div>
+
+      <div style={{ marginTop: 24, fontSize: 10, color: "rgba(255,255,255,.25)", textAlign: "center" }}>
+        Del muysc cubun · muysca (pueblo) + bue (florecer)
+      </div>
+    </div>
+  );
+};
+
+// P2: Mapa de Colombia
+const P2Mapa = ({ onNavigate, state }) => {
+  const [hover, setHover] = useState(null);
+  const ejes = [
+    { id: 1, name: "Cesar", eje: "Convivencia", color: C.accent, x: 55, y: 22, locked: false },
+    { id: 2, name: "La Guajira", eje: "Diversidad", color: "#b8860b", x: 60, y: 12, locked: true },
+    { id: 3, name: "Santander", eje: "Derechos", color: C.blue, x: 50, y: 35, locked: true },
+    { id: 4, name: "Cauca", eje: "Participación", color: C.purple, x: 35, y: 60, locked: true },
+    { id: 5, name: "Putumayo", eje: "Cuidado", color: "#c46010", x: 42, y: 72, locked: true },
+    { id: 6, name: "Chocó", eje: "Empatía", color: "#0d7a7a", x: 22, y: 40, locked: true },
+  ];
+
+  return (
+    <div style={{ background: C.dark, minHeight: "100%", display: "flex", flexDirection: "column" }}>
+      <TopBar {...state} seeds={12} />
+      <div style={{ flex: 1, padding: "12px 16px", overflow: "auto" }}>
+        <div style={{ fontSize: 11, color: C.accent, fontWeight: 600, letterSpacing: ".06em", marginBottom: 12, textTransform: "uppercase" }}>
+          Mapa de territorios
+        </div>
+
+        {/* Mapa */}
+        <div style={{ position: "relative", background: `linear-gradient(135deg, ${C.forest} 0%, ${C.dark} 100%)`, borderRadius: 12, border: `1px solid ${C.mid}`, padding: 8, marginBottom: 14 }}>
+          <svg width="100%" viewBox="0 0 100 100" style={{ display: "block" }}>
+            {/* Silueta Colombia simplificada */}
+            <path d="M30,10 L45,8 L65,10 L75,20 L78,30 L72,38 L68,28 L62,22 L55,25 L48,20 L42,28 L35,32 L28,40 L22,50 L18,60 L20,75 L28,82 L35,78 L42,85 L48,88 L52,82 L58,80 L65,75 L68,65 L62,58 L55,55 L50,60 L45,55 L48,45 L52,40 L55,35 L60,38 L66,42 L70,48 L68,55 L60,60 L55,65 L50,70 L45,65 L40,58 L35,52 L30,45 L25,38 L28,28 L30,20 Z"
+              fill={`${C.mid}66`} stroke={`${C.accent}44`} strokeWidth=".5" />
+            {ejes.map(e => (
+              <g key={e.id} onClick={() => !e.locked && onNavigate("p3", state)} style={{ cursor: e.locked ? "default" : "pointer" }}>
+                <circle cx={e.x} cy={e.y} r={e.locked ? 4 : 6}
+                  fill={e.locked ? "#333" : e.color}
+                  stroke={hover === e.id ? e.color : "transparent"}
+                  strokeWidth="2"
+                  opacity={e.locked ? .4 : 1}
+                  onMouseEnter={() => setHover(e.id)} onMouseLeave={() => setHover(null)} />
+                {!e.locked && (
+                  <circle cx={e.x} cy={e.y} r={8} fill="none" stroke={e.color} strokeWidth=".8" strokeDasharray="3,2" opacity={hover === e.id ? 1 : .5} />
+                )}
+                <text x={e.x} y={e.y + (e.locked ? -6 : -9)} textAnchor="middle" fontSize="4.5" fill={e.locked ? "#555" : e.color}>{e.name}</text>
+                {e.locked && <text x={e.x} y={e.y + 1.5} textAnchor="middle" fontSize="4" fill="#555">🔒</text>}
+              </g>
+            ))}
+          </svg>
+          <div style={{ position: "absolute", top: 10, right: 10 }}>
+            <BueAvatar size={36} glow />
+          </div>
+        </div>
+
+        {/* Tooltip del eje activo */}
+        <div style={{
+          background: C.forest, border: `1px solid ${C.accent}44`, borderRadius: 10, padding: "12px 14px", marginBottom: 12
+        }}>
+          <div style={{ fontSize: 10, color: C.accent, fontWeight: 600, marginBottom: 4 }}>Tu primera parada:</div>
+          <div style={{ fontSize: 15, fontWeight: 700, color: "#fff", marginBottom: 2 }}>Cesar — Eje 1: Convivencia</div>
+          <div style={{ fontSize: 12, color: "rgba(255,255,255,.55)" }}>Pueblo originario: Chimila-Yukpa · 1/3 misiones</div>
+        </div>
+
+        {/* Grid ejes */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+          {ejes.map(e => (
+            <div key={e.id} onClick={() => !e.locked && onNavigate("p3", state)}
+              style={{
+                background: e.locked ? "#1a1a1a" : `${e.color}18`,
+                border: `1px solid ${e.locked ? "#2a2a2a" : e.color + "55"}`,
+                borderRadius: 8, padding: "8px 10px", cursor: e.locked ? "default" : "pointer",
+                opacity: e.locked ? .45 : 1
+              }}>
+              <div style={{ fontSize: 11, fontWeight: 600, color: e.locked ? "#444" : e.color }}>
+                Eje {e.id} · {e.eje}
+              </div>
+              <div style={{ fontSize: 10, color: "#555", marginTop: 2 }}>
+                {e.locked ? "🔒 Bloqueado" : `${e.name} · 1/3 misiones`}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// P3: Misión / Conflicto
+const P3Mision = ({ onNavigate, state }) => {
+  const [selected, setSelected] = useState(null);
+  const [step, setStep] = useState(0);
+
+  const opciones = [
+    { id: "A", title: "Hacer una Minga", desc: "Trabajar todos juntos en comunidad para limpiar el río y solucionar el problema.", color: C.accent, cc: "Integradora" },
+    { id: "B", title: "Poner una Tutela", desc: "Usar un documento oficial para pedir a la ley que defienda los derechos de la naturaleza.", color: C.blue, cc: "Cognitiva" },
+    { id: "C", title: "No hacer nada", desc: "Dejar el problema así y que el río siga sucio.", color: C.amber, cc: "—" },
+  ];
+
+  return (
+    <div style={{ background: C.dark, minHeight: "100%", display: "flex", flexDirection: "column" }}>
+      <TopBar {...state} seeds={12} />
+      <div style={{ flex: 1, padding: "12px 16px", overflow: "auto" }}>
+
+        {/* Header misión */}
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+          <div style={{
+            background: `${C.accent}22`, border: `1px solid ${C.accent}44`,
+            borderRadius: 6, padding: "3px 10px", fontSize: 10, color: C.accent, fontWeight: 600
+          }}>Eje 1 · Cesar</div>
+          <div style={{ flex: 1 }} />
+          <div style={{ fontSize: 11, color: C.gold }}>⏱ 60 / 40 pts</div>
+        </div>
+
+        {/* Ilustración territorio */}
+        <div style={{
+          background: `linear-gradient(135deg, ${C.mid} 0%, #0a2010 100%)`,
+          borderRadius: 10, height: 90, marginBottom: 12,
+          display: "flex", alignItems: "center", justifyContent: "center",
+          border: `1px solid ${C.mid}`, overflow: "hidden", position: "relative"
+        }}>
+          <div style={{ position: "absolute", inset: 0, backgroundImage: "radial-gradient(circle at 30% 60%, #1a4d2e44 0%, transparent 50%)" }} />
+          <div style={{ textAlign: "center", zIndex: 1 }}>
+            <div style={{ fontSize: 28 }}>🌊</div>
+            <div style={{ fontSize: 11, color: "rgba(255,255,255,.5)", marginTop: 2 }}>Valle del río Cesar · Comunidad Chimila-Yukpa</div>
+          </div>
+          <div style={{ position: "absolute", right: 12, bottom: 8, display: "flex", gap: -4 }}>
+            {["🧑‍🦱", "👩", "🧓"].map((e, i) => (
+              <div key={i} style={{ fontSize: 18, marginLeft: -4 }}>{e}</div>
+            ))}
+          </div>
+        </div>
+
+        {/* Bué narra */}
+        <BueBubble text="El río Cesar está contaminado. La abuela Chimila nos pide ayuda. ¿Qué haremos como comunidad para proteger el territorio y el agua?" />
+
+        {/* Pregunta */}
+        <div style={{
+          fontSize: 14, fontWeight: 600, color: "#fff", marginBottom: 10, textAlign: "center"
+        }}>¿Qué debemos hacer?</div>
+
+        {/* Opciones */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 16 }}>
+          {opciones.map(op => (
+            <button key={op.id} onClick={() => setSelected(op.id)} style={{
+              background: selected === op.id ? `${op.color}22` : "#111",
+              border: `1.5px solid ${selected === op.id ? op.color : "#2a2a2a"}`,
+              borderRadius: 10, padding: "10px 14px", cursor: "pointer",
+              textAlign: "left", display: "flex", gap: 10, alignItems: "flex-start",
+              transition: "all .2s", fontFamily: "inherit"
+            }}>
+              <div style={{
+                width: 26, height: 26, borderRadius: "50%", flexShrink: 0,
+                background: selected === op.id ? op.color : "#222",
+                color: selected === op.id ? C.forest : op.color,
+                display: "flex", alignItems: "center", justifyContent: "center",
+                fontSize: 12, fontWeight: 700, transition: "all .2s"
+              }}>{op.id}</div>
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 600, color: selected === op.id ? op.color : "#ccc" }}>{op.title}</div>
+                <div style={{ fontSize: 11, color: "#555", marginTop: 2 }}>{op.desc}</div>
+              </div>
+            </button>
+          ))}
+        </div>
+
+        <Btn disabled={!selected} fullWidth
+          onClick={() => onNavigate("p4", { ...state, selectedOption: selected })}>
+          {selected ? `Continuar con opción ${selected} →` : "Selecciona una opción"}
+        </Btn>
+      </div>
+    </div>
+  );
+};
+
+// P4: Decisión cooperativa
+const P4Cooperativa = ({ onNavigate, state }) => {
+  const [msg, setMsg] = useState("");
+  const [chat, setChat] = useState([
+    { from: "Valentina", text: "Yo creo que la minga es la mejor opción. Juntos lo logramos 💪", time: "10:32" }
+  ]);
+  const [marcoChoice, setMarcoChoice] = useState(state?.selectedOption || null);
+  const [valChoice, setValChoice] = useState("A");
+  const [agreed, setAgreed] = useState(false);
+  const chatRef = useRef(null);
+
+  const sendMsg = () => {
+    if (!msg.trim()) return;
+    setChat(c => [...c, { from: state?.name || "Marco", text: msg, time: "10:33" }]);
+    setMsg("");
+    setTimeout(() => chatRef.current?.scrollTo({ top: 9999, behavior: "smooth" }), 50);
+  };
+
+  const isAgreed = marcoChoice === valChoice;
+
+  const opciones = [
+    { id: "A", label: "Hacer una Minga", color: C.accent },
+    { id: "B", label: "Poner una Tutela", color: C.blue },
+    { id: "C", label: "No hacer nada", color: C.amber },
+  ];
+
+  return (
+    <div style={{ background: C.dark, minHeight: "100%", display: "flex", flexDirection: "column" }}>
+      <TopBar {...state} seeds={12} />
+      <div style={{ flex: 1, padding: "12px 16px", overflow: "auto" }}>
+
+        <div style={{ fontSize: 11, color: C.purple, fontWeight: 600, letterSpacing: ".06em", textTransform: "uppercase", marginBottom: 10 }}>
+          ⚡ Misión cooperativa · Minga Digital
+        </div>
+
+        {/* Pantalla dividida */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
+          {/* Marco */}
+          <div style={{ background: `${C.accent}14`, border: `1.5px solid ${C.accent}44`, borderRadius: 10, padding: 10 }}>
+            <div style={{ fontSize: 10, fontWeight: 700, color: C.accent, marginBottom: 8 }}>{state?.name || "Marco"}</div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+              {opciones.map(op => (
+                <button key={op.id} onClick={() => setMarcoChoice(op.id)} style={{
+                  background: marcoChoice === op.id ? `${op.color}33` : "rgba(255,255,255,.03)",
+                  border: `1px solid ${marcoChoice === op.id ? op.color : "#2a2a2a"}`,
+                  borderRadius: 6, padding: "6px 8px", fontSize: 10, cursor: "pointer",
+                  color: marcoChoice === op.id ? op.color : "#555",
+                  fontWeight: marcoChoice === op.id ? 700 : 400, fontFamily: "inherit",
+                  textAlign: "left", transition: "all .2s"
+                }}>{op.id}: {op.label}</button>
+              ))}
+            </div>
+            {marcoChoice && (
+              <div style={{ marginTop: 8, fontSize: 10, color: C.accent }}>✓ Opción {marcoChoice} seleccionada</div>
+            )}
+          </div>
+          {/* Valentina */}
+          <div style={{ background: `${C.purple}14`, border: `1.5px solid ${C.purple}44`, borderRadius: 10, padding: 10 }}>
+            <div style={{ fontSize: 10, fontWeight: 700, color: C.purple, marginBottom: 8 }}>Valentina</div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+              {opciones.map(op => (
+                <div key={op.id} style={{
+                  background: valChoice === op.id ? `${op.color}22` : "rgba(255,255,255,.03)",
+                  border: `1px solid ${valChoice === op.id ? op.color : "#2a2a2a"}`,
+                  borderRadius: 6, padding: "6px 8px", fontSize: 10,
+                  color: valChoice === op.id ? op.color : "#555",
+                  fontWeight: valChoice === op.id ? 700 : 400
+                }}>{op.id}: {op.label}</div>
+              ))}
+            </div>
+            <div style={{ marginTop: 8, fontSize: 10, color: C.purple }}>✓ Opción A seleccionada</div>
+          </div>
+        </div>
+
+        {/* Chat */}
+        <div style={{ background: "#111", border: `1px solid #2a2a2a`, borderRadius: 10, padding: 10, marginBottom: 10 }}>
+          <div style={{ fontSize: 10, fontWeight: 600, color: "#555", marginBottom: 8 }}>Chat de la Minga</div>
+          <div ref={chatRef} style={{ maxHeight: 90, overflowY: "auto", display: "flex", flexDirection: "column", gap: 5, marginBottom: 8 }}>
+            {chat.map((m, i) => (
+              <div key={i} style={{ display: "flex", gap: 6, alignItems: "flex-start" }}>
+                <div style={{ fontSize: 10, fontWeight: 600, color: m.from === "Valentina" ? C.purple : C.accent, flexShrink: 0, minWidth: 52 }}>{m.from}</div>
+                <div style={{ fontSize: 11, color: "rgba(255,255,255,.6)", lineHeight: 1.4 }}>{m.text}</div>
+              </div>
+            ))}
+          </div>
+          <div style={{ display: "flex", gap: 6 }}>
+            <input value={msg} onChange={e => msg.length < 140 && setMsg(e.target.value)}
+              onKeyDown={e => e.key === "Enter" && sendMsg()}
+              placeholder={`Argumenta tu decisión... (${140 - msg.length} caracteres)`}
+              style={{
+                flex: 1, background: "rgba(255,255,255,.05)", border: `1px solid #2a2a2a`,
+                borderRadius: 6, padding: "6px 10px", fontSize: 11, color: "#fff", outline: "none",
+                fontFamily: "inherit"
+              }} />
+            <button onClick={sendMsg} style={{ background: C.accent, border: "none", borderRadius: 6, padding: "6px 10px", cursor: "pointer", color: C.forest, fontSize: 12, fontWeight: 700 }}>→</button>
+          </div>
+        </div>
+
+        {/* Estado acuerdo */}
+        {isAgreed && marcoChoice ? (
+          <div style={{ background: `${C.accent}18`, border: `1px solid ${C.accent}55`, borderRadius: 8, padding: "8px 12px", marginBottom: 10, fontSize: 12, color: C.accent }}>
+            ✦ ¡Hay acuerdo! Los dos eligieron la opción A: Hacer una Minga
+          </div>
+        ) : marcoChoice ? (
+          <div style={{ background: "#1a1a1a", border: "1px solid #333", borderRadius: 8, padding: "8px 12px", marginBottom: 10, fontSize: 12, color: "#555" }}>
+            Aún no hay acuerdo. Argumenta tu posición en el chat.
+          </div>
+        ) : null}
+
+        <Btn disabled={!isAgreed || !marcoChoice} fullWidth variant="amber"
+          onClick={() => onNavigate("p5", state)}>
+          {isAgreed && marcoChoice ? "Decidir juntos →" : "¡Pónganse de acuerdo primero!"}
+        </Btn>
+      </div>
+    </div>
+  );
+};
+
+// P5: Reflexión metacognitiva
+const P5Reflexion = ({ onNavigate, state }) => {
+  const [reflection, setReflection] = useState("");
+  const [saved, setSaved] = useState(false);
+
+  return (
+    <div style={{ background: C.dark, minHeight: "100%", display: "flex", flexDirection: "column" }}>
+      <TopBar {...state} seeds={12} />
+      <div style={{ flex: 1, padding: "12px 16px", overflow: "auto" }}>
+
+        {/* Resultado con semillas */}
+        {!saved && (
+          <div style={{
+            background: `linear-gradient(135deg, ${C.mid} 0%, #1a3020 100%)`,
+            borderRadius: 12, padding: 16, marginBottom: 14, textAlign: "center",
+            border: `1px solid ${C.accent}44`
+          }}>
+            <div style={{ fontSize: 28, marginBottom: 6 }}>✦✦✦</div>
+            <div style={{ fontSize: 15, fontWeight: 700, color: C.accent, marginBottom: 4 }}>¡Misión completada!</div>
+            <div style={{ fontSize: 12, color: "rgba(255,255,255,.55)", marginBottom: 10 }}>
+              La comunidad Chimila-Yukpa celebra la decisión de la minga
+            </div>
+            <Semilla n={3} />
+            <div style={{ fontSize: 10, color: "rgba(255,255,255,.35)", marginTop: 8 }}>
+              Competencia integradora · Eje 1: Convivencia
+            </div>
+            <div style={{ marginTop: 8, padding: "6px 10px", background: `${C.forest}88`, borderRadius: 6, fontSize: 11, color: "rgba(255,255,255,.45)", fontStyle: "italic" }}>
+              «Nyia atʉmena kîwi» — "Cuidemos juntos el agua" (Chimila-Yukpa)
+            </div>
+          </div>
+        )}
+
+        {/* Reflexión de Bué */}
+        <BueBubble text={`¿Qué río, laguna o territorio de tu comunidad en ${state?.grade ? "tu región" : "Colombia"} necesita cuidado y protección?`} />
+
+        {/* Campo reflexión */}
+        <div style={{ marginBottom: 12 }}>
+          <textarea value={reflection} onChange={e => setReflection(e.target.value)}
+            placeholder="Escribe aquí tu reflexión... ¿Qué aprendiste? ¿Cómo lo relacionas con tu comunidad?"
+            style={{
+              width: "100%", minHeight: 80, background: "rgba(255,255,255,.05)",
+              border: `1px solid ${reflection ? C.accent + "55" : "#2a2a2a"}`,
+              borderRadius: 8, padding: "10px 12px", fontSize: 12, color: "#ddf5e8",
+              resize: "none", outline: "none", fontFamily: "inherit", lineHeight: 1.55,
+              boxSizing: "border-box", transition: "border-color .2s"
+            }} />
+          <div style={{ fontSize: 10, color: "#444", textAlign: "right", marginTop: 2 }}>{reflection.length} caracteres</div>
+        </div>
+
+        {/* Dibujo (simulado) */}
+        <div style={{
+          background: "rgba(255,255,255,.03)", border: "1px dashed #2a2a2a",
+          borderRadius: 8, padding: "10px 12px", marginBottom: 14,
+          display: "flex", alignItems: "center", gap: 8
+        }}>
+          <span style={{ fontSize: 18 }}>🎨</span>
+          <span style={{ fontSize: 11, color: "#444" }}>Herramienta de dibujo simple — disponible en grado 3°</span>
+        </div>
+
+        {saved ? (
+          <div style={{ background: `${C.accent}18`, border: `1px solid ${C.accent}55`, borderRadius: 10, padding: 14, textAlign: "center" }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: C.accent, marginBottom: 6 }}>✓ Guardado en tu portafolio ciudadano</div>
+            <div style={{ fontSize: 11, color: "rgba(255,255,255,.45)", marginBottom: 12 }}>Tu docente puede ver tu reflexión en el panel de clase</div>
+            <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
+              <Btn onClick={() => onNavigate("p2", state)}>Ir al mapa →</Btn>
+              <Btn variant="dark" onClick={() => onNavigate("p6", state)}>Ver mi progreso</Btn>
+            </div>
+          </div>
+        ) : (
+          <Btn disabled={!reflection.trim()} fullWidth onClick={() => setSaved(true)}>
+            {reflection.trim() ? "Guardar en portafolio →" : "Escribe tu reflexión primero"}
+          </Btn>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// P6: Panel docente
+const P6Docente = ({ onNavigate, state }) => {
+  const estudiantes = [
+    { name: "Marco", prog: 88, cog: .8, emo: .6, com: .9, int: .7 },
+    { name: "Valentina", prog: 63, cog: .5, emo: .7, com: .65, int: .5 },
+    { name: "Laura", prog: 40, cog: .4, emo: .35, com: .5, int: .3 },
+    { name: "Juan", prog: 55, cog: .6, emo: .5, com: .55, int: .45 },
+    { name: "Camila", prog: 72, cog: .7, emo: .8, com: .7, int: .65 },
+  ];
+  const [selected, setSelected] = useState(null);
+
+  return (
+    <div style={{ background: "#0a0f0b", minHeight: "100%", display: "flex", flexDirection: "column" }}>
+      <div style={{ background: C.forest, borderBottom: `1px solid ${C.mid}`, padding: "8px 16px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <GlifoMusica size={22} color={C.accent} />
+          <span style={{ fontSize: 11, fontWeight: 700, color: C.accent, letterSpacing: ".08em" }}>MUYSABUE · Panel docente</span>
+        </div>
+        <Btn variant="secondary" onClick={() => onNavigate("p1", {})}>← Salir</Btn>
+      </div>
+
+      <div style={{ flex: 1, padding: "12px 16px", overflow: "auto" }}>
+        {/* Resumen */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 12 }}>
+          {[
+            { label: "Clase · 5 estudiantes", val: "Sesión activa", color: C.accent },
+            { label: "CC más trabajada", val: "Comunicativa", color: C.blue },
+          ].map((s, i) => (
+            <div key={i} style={{ background: C.forest, border: `1px solid ${C.mid}`, borderRadius: 8, padding: "10px 12px" }}>
+              <div style={{ fontSize: 10, color: "#555", marginBottom: 2 }}>{s.label}</div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: s.color }}>{s.val}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* Lista estudiantes */}
+        <div style={{ marginBottom: 12 }}>
+          <div style={{ fontSize: 10, color: C.accent, fontWeight: 600, letterSpacing: ".06em", textTransform: "uppercase", marginBottom: 8 }}>Progreso por estudiante</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            {estudiantes.map(e => (
+              <button key={e.name} onClick={() => setSelected(selected === e.name ? null : e.name)} style={{
+                background: selected === e.name ? `${C.accent}14` : "#111",
+                border: `1px solid ${selected === e.name ? C.accent + "55" : "#2a2a2a"}`,
+                borderRadius: 8, padding: "8px 12px", cursor: "pointer",
+                display: "flex", alignItems: "center", gap: 10, fontFamily: "inherit",
+                transition: "all .15s"
+              }}>
+                <div style={{ width: 28, height: 28, borderRadius: "50%", background: C.mid, border: `1.5px solid ${C.accent}44`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, color: C.accent, fontWeight: 700, flexShrink: 0 }}>
+                  {e.name[0]}
+                </div>
+                <div style={{ flex: 1, textAlign: "left" }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: "#ccc" }}>{e.name}</div>
+                  <div style={{ height: 4, background: "#222", borderRadius: 2, marginTop: 4 }}>
+                    <div style={{ height: "100%", borderRadius: 2, background: e.prog > 70 ? C.accent : e.prog > 50 ? C.blue : C.amber, width: `${e.prog}%`, transition: "width .4s" }} />
+                  </div>
+                </div>
+                <div style={{ fontSize: 11, fontWeight: 600, color: e.prog > 70 ? C.accent : "#666" }}>{e.prog}%</div>
+                {selected === e.name && <div style={{ fontSize: 10, color: C.accent }}>▲</div>}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Radar del estudiante seleccionado */}
+        {selected && (() => {
+          const e = estudiantes.find(s => s.name === selected);
+          return (
+            <div style={{ background: C.forest, border: `1px solid ${C.mid}`, borderRadius: 10, padding: 14, marginBottom: 12 }}>
+              <div style={{ fontSize: 11, fontWeight: 600, color: C.accent, marginBottom: 10 }}>{e.name} — Radar de CC</div>
+              <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
+                <CcRadar cog={e.cog} emo={e.emo} com={e.com} int={e.int} />
+                <div style={{ flex: 1 }}>
+                  {[["Cognitiva", e.cog], ["Emocional", e.emo], ["Comunicativa", e.com], ["Integradora", e.int]].map(([lbl, val]) => (
+                    <div key={lbl} style={{ marginBottom: 6 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, marginBottom: 2 }}>
+                        <span style={{ color: "#888" }}>{lbl}</span>
+                        <span style={{ color: C.accent }}>{Math.round(val * 100)}%</span>
+                      </div>
+                      <div style={{ height: 4, background: "#222", borderRadius: 2 }}>
+                        <div style={{ height: "100%", background: C.accent, borderRadius: 2, width: `${val * 100}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Acciones */}
+        <div style={{ display: "flex", gap: 8 }}>
+          <Btn variant="dark" fullWidth>Ver portafolio de reflexiones</Btn>
+          <Btn variant="secondary" fullWidth>Exportar PDF</Btn>
+        </div>
+
+        <div style={{ marginTop: 14, textAlign: "center" }}>
+          <Btn variant="primary" onClick={() => onNavigate("p1", {})}>← Salir al portal</Btn>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ════════════════════════════════════════════════════════════════════════════
+// APP PRINCIPAL
+// ════════════════════════════════════════════════════════════════════════════
+function App() {
+  const [screen, setScreen] = useState("p1");
+  const [state, setState] = useState({});
+  const [history, setHistory] = useState([]);
+  const [transOut, setTransOut] = useState(false);
+
+  const navigate = (to, newState = {}) => {
+    setTransOut(true);
+    setTimeout(() => {
+      setHistory(h => [...h, screen]);
+      setState(s => ({ ...s, ...newState }));
+      setScreen(to);
+      setTransOut(false);
+    }, 200);
+  };
+
+  const goBack = () => {
+    if (history.length === 0) return;
+    setTransOut(true);
+    setTimeout(() => {
+      const prev = history[history.length - 1];
+      setHistory(h => h.slice(0, -1));
+      setScreen(prev);
+      setTransOut(false);
+    }, 200);
+  };
+
+  const screens = { p1: P1Bienvenida, p2: P2Mapa, p3: P3Mision, p4: P4Cooperativa, p5: P5Reflexion, p6: P6Docente };
+  const labels = { p1: "Portal", p2: "Mapa", p3: "Misión", p4: "Minga Digital", p5: "Reflexión", p6: "Panel docente" };
+  const Screen = screens[screen];
+
+  return (
+    <div style={{
+      display: "flex", flexDirection: "column", alignItems: "center",
+      minHeight: "100vh", padding: "20px 16px",
+      background: "#0a0a0a",
+      fontFamily: "'Segoe UI', system-ui, sans-serif"
+    }}>
+      <style>{`
+        *{box-sizing:border-box;margin:0;padding:0}
+        ::-webkit-scrollbar{width:4px;background:#111}
+        ::-webkit-scrollbar-thumb{background:#1a4d2e;border-radius:2px}
+        textarea,input{font-family:inherit!important}
+      `}</style>
+
+      {/* Título */}
+      <div style={{ marginBottom: 16, textAlign: "center" }}>
+        <div style={{ fontSize: 12, color: "#444", letterSpacing: ".08em", textTransform: "uppercase" }}>
+          Prototipo interactivo · MUY-PROT-WF-01
+        </div>
+        <div style={{ fontSize: 18, fontWeight: 700, color: C.accent, letterSpacing: ".06em", fontFamily: "Georgia, serif" }}>
+          MUYSABUE V1
+        </div>
+      </div>
+
+      {/* Nav pills */}
+      <div style={{
+        display: "flex", gap: 4, marginBottom: 14, flexWrap: "wrap", justifyContent: "center"
+      }}>
+        {Object.entries(labels).map(([id, label]) => (
+          <button key={id} onClick={() => navigate(id, id === "p1" ? {} : state)} style={{
+            padding: "4px 12px", borderRadius: 20, fontSize: 10, fontWeight: 600, cursor: "pointer",
+            background: screen === id ? C.accent : "transparent",
+            color: screen === id ? C.forest : "#444",
+            border: `1px solid ${screen === id ? C.accent : "#222"}`,
+            transition: "all .15s", fontFamily: "inherit"
+          }}>{label}</button>
+        ))}
+      </div>
+
+      {/* Device frame */}
+      <div style={{
+        width: "100%", maxWidth: 360,
+        background: "#0d1210",
+        borderRadius: 28, border: `2px solid ${C.mid}`,
+        boxShadow: `0 0 40px ${C.accent}22, 0 20px 60px rgba(0,0,0,.8)`,
+        overflow: "hidden", position: "relative",
+        minHeight: 580
+      }}>
+        {/* Notch */}
+        <div style={{
+          height: 4, background: C.forest, display: "flex", alignItems: "center", justifyContent: "center"
+        }}>
+          <div style={{ width: 40, height: 3, background: C.mid, borderRadius: 2 }} />
+        </div>
+
+        {/* Screen with transition */}
+        <div style={{
+          opacity: transOut ? 0 : 1, transform: transOut ? "translateX(12px)" : "none",
+          transition: "all .2s ease", minHeight: 575, overflow: "hidden"
+        }}>
+          <Screen onNavigate={navigate} state={state} />
+        </div>
+      </div>
+
+      {/* Back button */}
+      {history.length > 0 && (
+        <button onClick={goBack} style={{
+          marginTop: 12, padding: "6px 16px", borderRadius: 20, fontSize: 11, cursor: "pointer",
+          background: "transparent", color: "#444", border: "1px solid #222", fontFamily: "inherit"
+        }}>← Atrás</button>
+      )}
+
+      {/* Leyenda */}
+      <div style={{ marginTop: 16, fontSize: 10, color: "#333", textAlign: "center", maxWidth: 360 }}>
+        Baja-media fidelidad · Figma + Marvel App · Instrumento MUY-PROT-WF-01<br />
+        Competencias ciudadanas: cognitiva · emocional · comunicativa · integradora
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
+</script>
+</body>
+</html>
